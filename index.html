@@ -131,11 +131,11 @@ input:focus,textarea:focus{border-color:#FACC15;outline:none}
       <div><label class="text-sm font-bold" for="pago">Forma de pago</label>
         <select id="pago"><option>Efectivo</option><option>Transferencia</option></select></div>
       <div><label class="text-sm font-bold" for="notas">Aclaraciones</label><textarea id="notas" rows="2" placeholder="Ej: sin cebolla"></textarea></div>
-      <p id="err" class="text-sm text-brasa font-bold hidden"></p>
     </div>
   </div>
   <div class="border-t border-line p-5 shrink-0 space-y-3">
     <div class="flex justify-between items-baseline"><span class="font-bold">Total</span><span id="total" class="font-display text-4xl text-cheddar">$0</span></div>
+    <p id="err" role="alert" class="hidden rounded-xl border border-red-500 bg-red-500/10 text-red-500 font-bold text-sm px-3 py-2"></p>
     <button id="send" class="w-full bg-cheddar text-carbon font-extrabold text-lg rounded-2xl py-4 disabled:opacity-40" disabled>Enviar pedido por WhatsApp</button>
   </div>
 </aside>
@@ -213,20 +213,23 @@ document.addEventListener('click',e=>{
   else if(t.dataset.del){delete cart[t.dataset.del];renderCart();}
   else if(t.dataset.mode){setMode(t.dataset.mode);}
 });
+['nombre','dir'].forEach(id=>$(id).addEventListener('input',()=>{$(id).style.borderColor='';$('err').classList.add('hidden');}));
 $('openCart').onclick=()=>openCart(true);
 $('closeCart').onclick=$('overlay').onclick=()=>openCart(false);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')openCart(false)});
 $('send').onclick=()=>{
   const nombre=$('nombre').value.trim(),dir=$('dir').value.trim(),err=$('err');
-  if(!nombre){err.textContent='Ingresá tu nombre para armar el pedido.';err.classList.remove('hidden');$('nombre').focus();return;}
-  if(mode==='Delivery'&&!dir){err.textContent='Ingresá la dirección de entrega.';err.classList.remove('hidden');$('dir').focus();return;}
+  ['nombre','dir'].forEach(id=>$(id).style.borderColor='');
+  const fail=(msg,field)=>{err.textContent=msg;err.classList.remove('hidden');$(field).style.borderColor='#EF4444';$(field).scrollIntoView({block:'center'});$(field).focus();};
+  if(!nombre){fail('Falta tu nombre. Completá el campo "Nombre" para poder enviar el pedido.','nombre');return;}
+  if(mode==='Delivery'&&!dir){fail('Falta la dirección. Completá "Dirección de entrega" o elegí Retiro en Av. Boedo 1600.','dir');return;}
   err.classList.add('hidden');
   const ids=Object.keys(cart).filter(k=>cart[k]>0);
   let total=0;
   const lines=ids.map(k=>{const m=MENU.find(x=>x.id==k);const sub=m.price*cart[k];total+=sub;return `• ${cart[k]}x ${m.name} - ${fmt(sub)}`});
   const notas=$('notas').value.trim();
   const msg=['*NUEVO PEDIDO - BROTHERSFOOD LST*','--------------------',...lines,'--------------------',`*Total: ${fmt(total)}*`,'',`Nombre: ${nombre}`,mode==='Delivery'?`Modalidad: Delivery\nDirección: ${dir}`:'Modalidad: Retiro en Av. Boedo 1600',`Pago: ${$('pago').value}`,notas?`Aclaraciones: ${notas}`:''].filter((l,i,a)=>l!==''||a[i-1]!=='').join('\n');
-  window.open(`https://wa.me/${WA}?text=${encodeURIComponent(msg)}`,'_blank','noopener');
+  window.location.href='https://wa.me/'+WA+'?text='+encodeURIComponent(msg);
 };
 // Estado del local: martes a domingo 20:00-00:00, lunes cerrado (hora de Buenos Aires)
 function updateStatus(){
@@ -249,8 +252,12 @@ function updateStatus(){
   });
 }
 // init (limpia ids inexistentes guardados)
-Object.keys(cart).forEach(k=>{if(!MENU.find(m=>m.id==k))delete cart[k]});
-renderTabs();renderMenu();renderCart();setMode('Delivery');updateStatus();setInterval(updateStatus,60000);
+// Cada paso es independiente: si uno falla, el menú igual se muestra.
+[()=>{renderTabs();renderMenu();},
+ ()=>{Object.keys(cart).forEach(k=>{if(!MENU.find(m=>m.id==k))delete cart[k]});renderCart();},
+ ()=>setMode('Delivery'),
+ ()=>{updateStatus();setInterval(updateStatus,60000);}
+].forEach(step=>{try{step()}catch(e){console.error(e)}});
 </script>
 </body>
 </html>
